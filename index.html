@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bundesliga Manager</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans min-h-screen">
+
+    <div class="max-w-4xl mx-auto p-6">
+        <header class="mb-6 border-b border-gray-800 pb-4 flex justify-between items-end">
+            <div>
+                <h1 class="text-3xl font-bold text-emerald-400">Bundesliga Manager</h1>
+                <p class="text-gray-400">Bauen deine Startelf (1-4-4-2) und gewinne den Spieltag</p>
+            </div>
+            <div class="bg-gray-800 p-3 rounded-lg border border-gray-700 text-right shadow-lg">
+                <span id="manager-name" class="text-sm text-gray-400 block">Lade Manager...</span>
+                <span id="manager-budget" class="text-xl font-black text-emerald-400">0 €</span>
+            </div>
+        </header>
+
+        <div class="mb-12">
+            <h2 class="text-2xl font-bold text-white border-b border-gray-700 pb-2 mb-4">🛡️ Mein Kader (Klicke zum Aufstellen)</h2>
+            <div id="kader-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                </div>
+        </div>
+
+        <div class="mb-12">
+            <div class="flex justify-between items-center border-b border-gray-700 pb-2 mb-4">
+                <h2 class="text-2xl font-bold text-white">🛒 Transfermarkt</h2>
+                <button onclick="werteMarktAus()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-lg cursor-pointer transition-colors text-sm">
+                    ⚖️ Tagesende (Auswerten)
+                    <div class="mb-12">
+            <div class="flex justify-between items-center border-b border-gray-700 pb-2 mb-4">
+                <h2 class="text-2xl font-bold text-white">🛒 Transfermarkt</h2>
+                <div class="space-x-2">
+                    <button onclick="rotiereTransfermarkt()" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg shadow cursor-pointer transition-colors text-sm">
+                        🔄 Markt durchmischen
+                    </button>
+                    <button onclick="werteMarktAus()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-lg cursor-pointer transition-colors text-sm">
+                        ⚖️ Tagesende (Auswerten)
+                    </button>
+                </div>
+            </div>
+            <div id="spieler-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                </div>
+        </div>
+                </button>
+            </div>
+            <div id="spieler-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                </div>
+        </div>
+
+        <div class="border-t border-gray-800 pt-8 pb-12">
+            <h2 class="text-2xl font-bold text-emerald-400 mb-2">⚽ Spieltag Simulation</h2>
+            <p class="text-gray-400 mb-4">Nur Spieler aus deiner aktiven Startelf schießen Tore!</p>
+            
+            <button onclick="simuliereMatch()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-6 rounded-lg transition-colors shadow-lg cursor-pointer text-md">
+                🏃 Match anpfeifen
+            </button>
+
+            <div id="match-ergebnis" class="mt-8 hidden bg-gray-800 p-6 rounded-lg border border-gray-700">
+                <h3 class="text-3xl font-black text-center mb-6">Endstand: <span id="endstand-text" class="text-emerald-400">0 : 0</span></h3>
+                <div id="sektoren-details" class="space-y-3">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const formatierer = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+
+        async function ladeKonto() {
+            const antwort = await fetch('/mein-konto');
+            const konto = await antwort.json();
+            document.getElementById('manager-name').innerText = konto.name;
+            document.getElementById('manager-budget').innerText = formatierer.format(konto.budget);
+        }
+
+        // ANPASSUNG: Zeigt jetzt an, wer in der Startelf oder auf der Bank sitzt
+        async function ladeKader() {
+            const antwort = await fetch('/mein-kader');
+            const kader = await antwort.json();
+            const container = document.getElementById('kader-container');
+            container.innerHTML = '';
+            if (kader.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 italic py-4">Dein Kader ist leer. Kaufe Spieler auf dem Markt!</p>';
+                return;
+            }
+            kader.forEach(p => {
+                const buttonText = p.aufgestellt ? '🪑 Auf die Bank' : '🏃 In die Startelf';
+                const buttonColor = p.aufgestellt ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700';
+                const statusBadge = p.aufgestellt 
+                    ? '<span class="text-xs font-semibold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded ml-2">Startelf</span>' 
+                    : '<span class="text-xs font-semibold bg-gray-700 text-gray-400 px-2 py-0.5 rounded ml-2">Bank</span>';
+                const borderCard = p.aufgestellt ? 'border-emerald-500 bg-emerald-950/10' : 'border-gray-700 bg-gray-800';
+
+                container.innerHTML += `
+                    <div class="border ${borderCard} rounded-lg p-5 shadow flex justify-between items-center transition-all">
+                        <div>
+                            <div class="flex items-center">
+                                <span class="text-xs font-semibold bg-gray-700 text-gray-300 px-2.5 py-0.5 rounded">${p.position}</span>
+                                ${statusBadge}
+                            </div>
+                            <h3 class="text-xl font-bold mt-2 text-white">${p.name}</h3>
+                            <button onclick="toggleAufstellung(${p.id}, ${!p.aufgestellt})" class="mt-3 ${buttonColor} text-white font-bold py-1 px-3 rounded text-xs transition-colors cursor-pointer shadow">
+                                ${buttonText}
+                            </button>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-sm text-gray-400 block">Ø Punkte</span>
+                            <span class="text-2xl font-black text-emerald-400">${p.punkteSchnitt}</span>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        // NEU: Schickt den Aufstellungs-Befehl ans Backend
+        async function toggleAufstellung(spielerId, aufgestellt) {
+            const antwort = await fetch('/aufstellen', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ spielerId, aufgestellt })
+            });
+            const daten = await antwort.json();
+            if (antwort.ok) {
+                ladeKader();
+            } else {
+                alert("Aufstellungs-Fehler: " + daten.fehler);
+            }
+        }
+
+        async function ladeSpieler() {
+            const antwort = await fetch('/spieler');
+            const spieler = await antwort.json();
+            const container = document.getElementById('spieler-container');
+            container.innerHTML = '';
+            if (spieler.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 italic col-span-2 py-4">Der Transfermarkt ist leer.</p>';
+                return;
+            }
+            spieler.forEach(p => {
+                const gebotInfo = p.meinGebot ? `<p class="text-amber-400 text-xs mt-2">Dein verdecktes Gebot: ${formatierer.format(p.meinGebot)}</p>` : '';
+                container.innerHTML += `
+                    <div onclick="bieteAufSpieler(${p.id}, '${p.name}', ${p.preis})" class="bg-gray-800 border border-gray-700 rounded-lg p-5 shadow-lg flex justify-between items-center hover:border-emerald-500 transition-colors cursor-pointer">
+                        <div>
+                            <span class="text-xs font-semibold bg-gray-600 text-gray-200 px-2.5 py-0.5 rounded">${p.position}</span>
+                            <h3 class="text-xl font-bold mt-2">${p.name}</h3>
+                            <p class="text-gray-400 mt-1">Marktwert: <span class="text-gray-300">${formatierer.format(p.preis)}</span></p>
+                            ${gebotInfo}
+                        </div>
+                        <div class="text-right">
+                            <span class="text-sm text-gray-500 block">Ø Punkte</span>
+                            <span class="text-2xl font-black text-gray-300">${p.punkteSchnitt}</span>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        async function bieteAufSpieler(id, name, mindestpreis) {
+            const eingabe = prompt(`Gebot für ${name}:\nMindestpreis: ${formatierer.format(mindestpreis)}`);
+            if (!eingabe) return;
+            const gebotSumme = parseInt(eingabe.replace(/[^0-9]/g, ''));
+            if (isNaN(gebotSumme)) return alert("Ungültige Zahl.");
+            const antwort = await fetch('/bieten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spielerId: id, gebotSumme: gebotSumme }) });
+            if (antwort.ok) ladeSpieler();
+        }
+
+        async function werteMarktAus() {
+            if (!confirm("Tagesende auswerten?")) return;
+            const antwort = await fetch('/auswerten', { method: 'POST' });
+            const daten = await antwort.json();
+            if (daten.erfolg) { ladeKonto(); ladeSpieler(); ladeKader(); }
+        }
+// NEU: Funktion für den Rotations-Button
+        async function rotiereTransfermarkt() {
+            const antwort = await fetch('/rotieren', { method: 'POST' });
+            if (antwort.ok) {
+                // Den neu gewürfelten Markt sofort im Browser anzeigen
+                ladeSpieler();
+            } else {
+                alert("Fehler beim Rotieren des Marktes.");
+            }
+        }
+        async function simuliereMatch() {
+            const antwort = await fetch('/match');
+            const daten = await antwort.json();
+            document.getElementById('match-ergebnis').classList.remove('hidden');
+            document.getElementById('endstand-text').innerText = daten.endstand;
+            const detailsContainer = document.getElementById('sektoren-details');
+            detailsContainer.innerHTML = '';
+            daten.details.forEach(detail => {
+                let farbe = detail.gewinner.includes("dich") ? "text-emerald-400" : (detail.gewinner.includes("Gegner") ? "text-red-400" : "text-gray-400");
+                detailsContainer.innerHTML += `
+                    <div class="bg-gray-900 p-4 rounded border border-gray-700 flex justify-between items-center">
+                        <span class="font-bold w-1/4">${detail.sektor}</span>
+                        <div class="text-sm text-gray-400 w-2/4 text-center">Dein Schnitt: ${detail.meinSchnitt} | Gegner-Schnitt: ${detail.gegnerSchnitt}</div>
+                        <span class="font-bold text-right w-1/4 ${farbe}">${detail.gewinner}</span>
+                    </div>`;
+            });
+        }
+
+        ladeKonto(); ladeSpieler(); ladeKader();
+    </script>
+</body>
+</html>
